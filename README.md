@@ -21,8 +21,8 @@ The sky, the skyline, the river and every spark are rendered into a small off-sc
 - Sparks fall under gravity, slow down in the air and fade, and the bursts reflect in the river.
 - Click the sky to launch a shell that bursts at that spot.
 - A finale mode fires a full-sky barrage.
-- Keyboard shortcuts: `F` finale, `Space` pause, `S` screenshot.
-- A plain message instead of a blank screen when WebGL is not available.
+- Keyboard shortcuts: `F` finale, `Space` pause, `S` screenshot. Shortcuts with Cmd, Ctrl or Alt are left to the browser.
+- A plain message instead of a blank screen when WebGL 2 is not available or three.js cannot be loaded.
 
 ## Usage
 
