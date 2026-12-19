@@ -6,6 +6,11 @@
 
 ThreeJSASCIINewYearFireworks is a single-page WebGL piece. Fireworks launch on their own over a night skyline and burst in several classic shapes. Click the sky to launch your own shell at that spot, or start the finale for a full-sky barrage. Every pixel on screen is a letter from a 17-step ASCII ramp.
 
+## Screenshots
+
+![ThreeJSASCIINewYearFireworks screenshot 1](screenshots/screenshot-1.jpg)
+![ThreeJSASCIINewYearFireworks screenshot 2](screenshots/screenshot-2.jpg)
+
 ## Overview
 
 The sky, the skyline, the river and every spark are rendered into a small off-screen image, and a full-screen shader then picks a letter for each character cell by its brightness and draws it in the cell's colour. The firework simulation is plain JavaScript, shared with the terminal twin, [PythonASCIINewYearFireworksTerminal](https://github.com/SUDARSHANCHAUDHARI/PythonASCIINewYearFireworksTerminal). There is no model, no texture file, no npm install and no build step.
@@ -29,6 +34,8 @@ cd ThreeJSASCIINewYearFireworks
 python3 -m http.server -b 127.0.0.1 8080
 # open http://127.0.0.1:8080
 ```
+
+Add `?finale` to the address to start with the finale, or `?t=5` to start the show 5 seconds in.
 
 Requirements: a current browser with WebGL 2 and an internet connection. three.js and the fonts load from a CDN.
 
