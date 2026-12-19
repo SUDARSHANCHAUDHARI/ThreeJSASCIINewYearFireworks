@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ASCII New Year Fireworks</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&display=swap">
+<style>
+:root {
+  --bg: #04060e;
+  --hud: #7d8299;
+  --gold: #ffc337;
+  --font-data: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: dark;
+}
+html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
+[hidden] { display: none !important; }
+body { font-family: var(--font-data); color: var(--hud); }
+canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
+.hud { position: fixed; font-size: 12px; line-height: 1.45; pointer-events: none; white-space: pre; }
+#hud-bl { left: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+#hud-tr { right: 12px; top: 10px; color: var(--gold); text-align: right; }
+.nogl { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: #e8ebf5; }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="ASCII New Year fireworks" role="img"></canvas>
+<div class="hud" id="hud-bl"></div>
+<div class="hud" id="hud-tr">Click launch · F finale · Space pause · S screenshot</div>
+<div class="nogl" id="nogl" hidden>This piece needs WebGL, which this browser has turned off or does not support.</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+// SIM-START: shared with PythonASCIINewYearFireworksTerminal (same seed, same layout, same physics).
+// Positions are fractions of the screen height (x is divided by the aspect to stay round).
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const SEED = 2027;
+const HORIZON = 0.72;            // where the skyline meets the river
+const GRAVITY = 0.28;            // screen heights per second squared
+const FINALE_S = 8;
+const TYPES = ['peony', 'willow', 'ring', 'crackle'];
+const COLORS = [[255, 70, 80], [255, 200, 60], [80, 190, 255], [140, 255, 120], [230, 110, 255], [255, 255, 255]];
+const WILLOW = [255, 185, 80];
+const TRAIL = [255, 170, 90];
+
+function makeShow() {
+  const r = mulberry32(SEED);
+  const stars = [];
+  for (let i = 0; i < 220; i++) stars.push({ x: r(), y: r() * 0.6, ph: r() * 6.283, sp: 0.6 + r() * 2.2, b: 0.3 + r() * 0.5 });
+  const buildings = [];
+  for (let x = -0.01; x < 1;) {
+    const w = 0.03 + r() * 0.06, h = 0.05 + r() * 0.15;
+    const wins = [];
+    for (let wy = 0.015; wy < h - 0.015; wy += 0.03) {
+      for (let wx = 0.007; wx < w - 0.01; wx += 0.014) if (r() < 0.4) wins.push({ x: wx, y: wy });
+    }
+    buildings.push({ x, w, h, wins });
+    x += w + r() * 0.008;
+  }
+  return { r, stars, buildings, shells: [], sparks: [], next: 0.3, finale: 0, flash: 0, bursts: 0 };
+}
+// A shell rising from the skyline at x that bursts at height ty.
+function launch(show, x, ty) {
+  const r = show.r;
+  show.shells.push({
+    x, y: HORIZON, vy: -Math.sqrt(2 * GRAVITY * (HORIZON - ty)),
+    type: TYPES[Math.floor(r() * TYPES.length)], c: COLORS[Math.floor(r() * COLORS.length)],
+  });
+}
+function burst(show, s) {
+  const r = show.r;
+  show.bursts++;
+  show.flash = Math.min(1, show.flash + 0.6);
+  const add = (ang, sp, drag, life, c, grav, crackle) => show.sparks.push({
+    x: s.x, y: s.y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, drag, life, max: life, c, grav, crackle, ph: r() * 6.283,
+  });
+  if (s.type === 'peony') for (let i = 0; i < 80; i++) add(r() * 6.283, 0.16 + r() * 0.08, 1.4, 1.4 + r() * 0.6, s.c, 1, false);
+  else if (s.type === 'willow') for (let i = 0; i < 60; i++) add(r() * 6.283, 0.1 + r() * 0.06, 2.4, 2.6 + r() * 0.8, WILLOW, 0.5, false);
+  else if (s.type === 'ring') for (let i = 0; i < 48; i++) add((i / 48) * 6.283, 0.19, 1.4, 1.5 + r() * 0.2, s.c, 1, false);
+  else for (let i = 0; i < 60; i++) add(r() * 6.283, 0.1 + r() * 0.1, 1.6, 1.0 + r() * 0.5, s.c, 1, true);
+}
+function stepShow(show, dt, aspect) {
+  const r = show.r;
+  show.next -= dt;
+  if (show.next <= 0) {
+    launch(show, 0.08 + r() * 0.84, 0.1 + r() * 0.3);
+    show.next = show.finale > 0 ? 0.08 + r() * 0.15 : 0.5 + r() * 1.1;
+  }
+  show.finale = Math.max(0, show.finale - dt);
+  show.flash = Math.max(0, show.flash - dt * 2.5);
+  for (const s of show.shells) {
+    s.vy += GRAVITY * dt;
+    s.y += s.vy * dt;
+    show.sparks.push({ x: s.x + (r() - 0.5) * 0.004, y: s.y, vx: 0, vy: 0.02, drag: 3, life: 0.35, max: 0.35, c: TRAIL, grav: 0.2, crackle: false, ph: 0 });
+  }
+  for (let i = show.shells.length - 1; i >= 0; i--) {
+    if (show.shells[i].vy >= -0.02) { burst(show, show.shells[i]); show.shells.splice(i, 1); }
+  }
+  for (const p of show.sparks) {
+    p.vy += GRAVITY * p.grav * dt;
+    p.vx *= 1 - p.drag * dt; p.vy *= 1 - p.drag * dt;
+    p.x += (p.vx * dt) / aspect; p.y += p.vy * dt;
+    p.life -= dt;
+  }
+  for (let i = show.sparks.length - 1; i >= 0; i--) {
+    if (show.sparks[i].life <= 0 || show.sparks[i].y > HORIZON) show.sparks.splice(i, 1);
+  }
+}
+function sparkColor(p, t) {
+  let k = Math.min(1, p.life / (0.4 * p.max));
+  if (p.crackle && p.life < 0.5) return Math.sin(t * 40 + p.ph * 7) > 0.2 ? [255, 250, 220] : null;
+  return [p.c[0] * k, p.c[1] * k, p.c[2] * k];
+}
+// Draws one frame through g.rect(x, y, w, h, [r, g, b]) on a W x H surface of square pixels.
+function drawScene(g, W, H, show, t) {
+  const hy = Math.round(H * HORIZON);
+  const f = show.flash;
+  for (let y = 0; y < hy; y += 2) {
+    const k = y / hy;
+    g.rect(0, y, W, 2, [3 + 7 * k + 22 * f, 4 + 4 * k + 14 * f, 14 + 12 * k + 22 * f]);
+  }
+  for (const s of show.stars) {
+    const b = s.b * (0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * s.sp + s.ph)));
+    const v = Math.round(190 * b);
+    g.rect(Math.floor(s.x * W), Math.floor(s.y * H), 1, 1, [v, v, Math.min(255, v + 30)]);
+  }
+  const px = Math.max(2, Math.round(H * 0.008));
+  const pts = [];
+  for (const p of show.sparks) {
+    const c = sparkColor(p, t);
+    if (c) pts.push([p.x * W, p.y * H, c]);
+  }
+  for (const s of show.shells) pts.push([s.x * W, s.y * H, [255, 230, 170]]);
+  for (const [x, y, c] of pts) g.rect(x, y, px, px, c);
+  for (let y = hy; y < H; y += 2) {
+    const k = (y - hy) / (H - hy);
+    g.rect(0, y, W, 2, [4 + 3 * k + 10 * f, 6 + 3 * k + 8 * f, 18 - 6 * k + 14 * f]);
+  }
+  // Reflection: mirrored about the horizon, squashed into the river, dimmer, wobbling with the water.
+  for (const [x, y, c] of pts) {
+    const ry = hy + ((hy - y) * (H - hy)) / hy;
+    if (ry >= H) continue;
+    const dim = 0.4 * (1 - (ry - hy) / (H - hy));
+    g.rect(x + Math.sin(t * 2.5 + ry * 0.35) * W * 0.004, ry, px, px, [c[0] * dim, c[1] * dim, c[2] * dim]);
+  }
+  for (const bd of show.buildings) {
+    const bx = bd.x * W, bw = bd.w * W, bh = bd.h * H, by = hy - bh;
+    g.rect(bx, by, bw, bh, [5, 6, 11]);
+    for (const w of bd.wins) g.rect(bx + w.x * W, by + w.y * H, Math.max(1, 0.005 * W), Math.max(1, 0.01 * H), [140, 105, 50]);
+  }
+}
+// SIM-END
+
+// ---------- renderer + ASCII pass ----------
+const RAMP = ' .,:-~=+*vxo%#&W@';
+const CELL = 6;
+THREE.ColorManagement.enabled = false;
+const BG = new THREE.Color(0x04060e);
+const canvas = document.getElementById('c');
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
+} catch (err) {
+  document.getElementById('nogl').hidden = false;
+  throw err;
+}
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+
+const sceneCanvas = document.createElement('canvas');
+const sctx = sceneCanvas.getContext('2d');
+const sceneTex = new THREE.CanvasTexture(sceneCanvas);
+sceneTex.colorSpace = THREE.NoColorSpace;
+sceneTex.minFilter = sceneTex.magFilter = THREE.LinearFilter;
+sceneTex.generateMipmaps = false;
+
+const uniforms = {
+  uScene: { value: sceneTex }, uAtlas: { value: null }, uGrid: { value: new THREE.Vector2() },
+  uCell: { value: new THREE.Vector2() }, uCount: { value: RAMP.length }, uBg: { value: BG },
+};
+const asciiMat = new THREE.ShaderMaterial({
+  uniforms,
+  vertexShader: `void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+  fragmentShader: `
+    uniform sampler2D uScene, uAtlas; uniform vec2 uGrid, uCell; uniform float uCount; uniform vec3 uBg;
+    void main(){
+      vec2 cell = floor(gl_FragCoord.xy / uCell);
+      vec3 c = texture2D(uScene, (cell + 0.5) / uGrid).rgb;
+      float lum = max(max(c.r, c.g), c.b);
+      float idx = floor(clamp(pow(lum, 0.75) * 1.1, 0.0, 0.999) * uCount);
+      vec2 local = fract(gl_FragCoord.xy / uCell);
+      float g = texture2D(uAtlas, vec2((idx + local.x) / uCount, local.y)).a;
+      vec3 col = c / max(lum, 1e-3) * (0.45 + 0.75 * lum);
+      gl_FragColor = vec4(mix(uBg, col, g), 1.0);
+    }`,
+  depthTest: false, depthWrite: false,
+});
+const asciiScene = new THREE.Scene();
+asciiScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), asciiMat));
+const screenCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+function buildAtlas(cw, ch) {
+  const cv = document.createElement('canvas');
+  cv.width = cw * RAMP.length; cv.height = ch;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `bold ${Math.round(ch * 0.82)}px Menlo, Consolas, "DejaVu Sans Mono", monospace`;
+  [...RAMP].forEach((s, i) => ctx.fillText(s, i * cw + cw / 2, ch / 2 + 1));
+  const tex = new THREE.CanvasTexture(cv);
+  tex.minFilter = tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  return tex;
+}
+
+let W = 1, H = 1;
+const g = {
+  rect(x, y, w, h, c) {
+    sctx.fillStyle = `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
+    sctx.fillRect(x, y, w, h);
+  },
+};
+function resize() {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setPixelRatio(dpr);
+  renderer.setSize(w, h, false);
+  const cw = Math.round(CELL * dpr), ch = Math.round(CELL * 1.75 * dpr);
+  const cols = Math.ceil((w * dpr) / cw), rows = Math.ceil((h * dpr) / ch);
+  // 2 pixels per cell across and 3.5 down, so a scene pixel is square on screen.
+  W = cols * 2; H = Math.round(rows * 3.5);
+  sceneCanvas.width = W; sceneCanvas.height = H;
+  sceneTex.dispose();
+  if (uniforms.uAtlas.value) uniforms.uAtlas.value.dispose();
+  uniforms.uAtlas.value = buildAtlas(cw, ch);
+  uniforms.uGrid.value.set(cols, rows);
+  uniforms.uCell.value.set(cw, ch);
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ---------- loop ----------
+const show = makeShow();
+const params = new URLSearchParams(location.search);
+if (params.has('finale')) show.finale = FINALE_S;
+// ?t=N runs the show N seconds ahead before the first frame (handy for screenshots).
+const warm = Math.min(60, Number(params.get('t')) || 0);
+for (let i = 0; i < warm * 30; i++) stepShow(show, 1 / 30, W / H);
+const hud = document.getElementById('hud-bl');
+let paused = false, lastT = performance.now() / 1000, simT = warm;
+function frame() {
+  const t = performance.now() / 1000;
+  const dt = Math.min(0.05, t - lastT);
+  lastT = t;
+  if (!paused) { simT += dt; stepShow(show, dt, W / H); }
+  drawScene(g, W, H, show, simT);
+  sceneTex.needsUpdate = true;
+  renderer.render(asciiScene, screenCam);
+  hud.textContent = `${show.bursts} bursts${show.finale > 0 ? ' · finale' : ''}${paused ? ' · paused' : ''}`;
+}
+renderer.setAnimationLoop(frame);
+
+function screenshot() {
+  frame();
+  const a = document.createElement('a');
+  a.download = `new-year-fireworks-${Date.now()}.png`;
+  a.href = canvas.toDataURL('image/png');
+  a.click();
+}
+canvas.addEventListener('click', (e) => {
+  const x = e.clientX / window.innerWidth, y = e.clientY / window.innerHeight;
+  launch(show, x, Math.min(HORIZON - 0.12, Math.max(0.06, y)));
+});
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'f' || e.key === 'F') show.finale = FINALE_S;
+  else if (e.key === ' ') { e.preventDefault(); paused = !paused; }
+  else if (e.key === 's' || e.key === 'S') screenshot();
+});
+</script>
+</body>
+</html>
