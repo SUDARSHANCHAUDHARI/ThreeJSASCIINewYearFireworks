@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ASCII New Year Fireworks</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2304060e'/%3E%3Ctext x='8' y='12.5' font-size='13' font-weight='bold' text-anchor='middle' fill='%23ffc337' font-family='monospace'%3E@%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&display=swap">
@@ -34,7 +35,7 @@ canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
 </script>
-<script type="module">
+<script type="module" onerror="var n=document.getElementById('nogl');n.textContent='Could not load three.js. Check your internet connection and reload.';n.hidden=false">
 import * as THREE from 'three';
 
 // SIM-START: shared with PythonASCIINewYearFireworksTerminal (same seed, same layout, same physics).
@@ -170,13 +171,11 @@ const CELL = 6;
 THREE.ColorManagement.enabled = false;
 const BG = new THREE.Color(0x04060e);
 const canvas = document.getElementById('c');
-let renderer;
-try {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
-} catch (err) {
+if (!document.createElement('canvas').getContext('webgl2')) {
   document.getElementById('nogl').hidden = false;
-  throw err;
+  await new Promise(() => {}); // nothing to draw without WebGL 2: stop here, no error in the console
 }
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 
 const sceneCanvas = document.createElement('canvas');
@@ -255,7 +254,7 @@ const show = makeShow();
 const params = new URLSearchParams(location.search);
 if (params.has('finale')) show.finale = FINALE_S;
 // ?t=N runs the show N seconds ahead before the first frame (handy for screenshots).
-const warm = Math.min(60, Number(params.get('t')) || 0);
+const warm = Math.min(60, Math.max(0, Number(params.get('t')) || 0));
 for (let i = 0; i < warm * 30; i++) stepShow(show, 1 / 30, W / H);
 const hud = document.getElementById('hud-bl');
 let paused = false, lastT = performance.now() / 1000, simT = warm;
@@ -283,6 +282,7 @@ canvas.addEventListener('click', (e) => {
   launch(show, x, Math.min(HORIZON - 0.12, Math.max(0.06, y)));
 });
 window.addEventListener('keydown', (e) => {
+  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return; // key repeat and browser shortcuts (Cmd+F, Ctrl+S) are not ours
   if (e.key === 'f' || e.key === 'F') show.finale = FINALE_S;
   else if (e.key === ' ') { e.preventDefault(); paused = !paused; }
   else if (e.key === 's' || e.key === 'S') screenshot();
