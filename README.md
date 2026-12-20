@@ -1,5 +1,7 @@
 # ThreeJSASCIINewYearFireworks
 
+**Live demo:** https://newyearfireworks.sudarshantechlabs.com
+
 ![License: MIT](https://img.shields.io/badge/license-MIT-green) ![three.js r170](https://img.shields.io/badge/three.js-r170-black) ![WebGL](https://img.shields.io/badge/platform-WebGL-blue)
 
 > New Year's night fireworks drawn in coloured ASCII letters, rendered live with three.js. Shells rise over a city river and burst into peonies, willows, rings and crackling stars, and every burst glows in the water.
@@ -44,6 +46,22 @@ Requirements: a current browser with WebGL 2 and an internet connection. three.j
 - [three.js](https://threejs.org/) r170, loaded as ES modules from jsDelivr through an import map
 - WebGL 2 and GLSL
 - HTML and CSS, no framework and no build step
+
+## Deployment
+
+Deployed to **Cloudflare Pages**, connected to this GitHub repo, at
+**https://newyearfireworks.sudarshantechlabs.com**. Every push to `main` deploys automatically.
+
+| Setting | Value |
+| --- | --- |
+| Production branch | `main` |
+| Framework preset | None |
+| Build command | (empty, there is no build) |
+| Build output directory | `/` |
+
+`_headers` adds the security headers. There is no `_redirects`: it is one page with no routes.
+
+**Visit counter.** `functions/api/visits.js` is a Cloudflare Pages Function at `/api/visits` (GET reads, POST adds one). The page counts one visit per browser per day and shows the total in the top-left corner, the one corner the HUD leaves free. The count is stored in the shared D1 database `sudarshantechlabs-visits`, bound to the Pages project as `DB`, in the row `newyearfireworks`; the table creates itself. Without the binding, or on a local server, the counter simply stays hidden.
 
 ## License
 
